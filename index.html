@@ -256,6 +256,7 @@ th.sk{cursor:pointer;user-select:none}th.sk:hover{color:var(--ink)}th.sk[aria-so
 <script>
 "use strict";
 /* ============ costanti ============ */
+const APP_VERSION="12 dic 2026 · scheda PES 13 voci";
 const ROLES=[["Goalkeeper","Portiere","POR"],["Defender","Difensore","DIF"],["Midfielder","Centrocampista","CEN"],["Striker","Attaccante","ATT"]];
 /* ruoli vecchi ancora nei dati: li riconduco ai 4 nuovi */
 const LEGACY_ROLE={"Box-to-Box":"Midfielder","Playmaker":"Midfielder","Winger":"Midfielder"};
@@ -377,9 +378,15 @@ function playerAttrs(f){return memo("attr|"+f,()=>{const W=weights(currentSeason
     for(const k in man){const v=man[k];if(v!=null&&v!==""&&!isNaN(+v)){out[p][k]=Math.max(40,Math.min(99,Math.round(+v)));out[p].man[k]=true}}}
   return out})}
 function attrCells(id,f){const a=playerAttrs(f)[id];return ATTRS.map(([k])=>`<td>${a?a[k]+(a.man[k]?"✎":""):"—"}</td>`).join("")}
-function attrCard(id,f,ovr){const a=playerAttrs(f)[id];if(!a)return"";const role=S.players[id]?.role;
+/* valori PES: quelli compilati; se mancano, stima dai dati (solo per le voci che i dati misurano) */
+function pesValues(id,f){const v=(S.players[id]||{}).pes||{};const a=playerAttrs(f||"all")[id];const map={att:"att",def:"def",sho:"sho",sta:"phy",tec:"tec"};const out={};
+  for(const [k] of PES){if(+v[k]>0)out[k]={v:+v[k],est:false};else if(a&&map[k])out[k]={v:Math.max(40,a[map[k]]),est:true};else out[k]=null}return out}
+function attrCard(id,f,ovr){const pl=S.players[id]||{};const pv=pesValues(id,f);const role=pl.role;const anyEst=Object.values(pv).some(x=>x&&x.est);
+  const none=PES.every(([k])=>!(pv[k]&&!pv[k].est));const stl=styleName(role,pl.style);const sc=pesScore(pl);
   return `<div class="card pad fcard"><div class="fc-ovr"><b>${fmt(ovr,0)}</b><span>${esc(roleShort(role))}</span><small>OVR</small></div>
-  <div class="fc-stats">${ATTRS.map(([k,ab,name,how])=>`<div class="fc-row" title="${esc(how)}"><span class="fc-k">${ab}</span><b>${a[k]}</b><span class="fc-bar"><i style="width:${Math.round((a[k]-40)/59*100)}%"></i></span><span class="fc-l">${name}${a.man[k]?' <span class="pill" style="font-size:10px;padding:0 6px">manuale</span>':""}<small>${esc(how)}</small></span></div>`).join("")}</div></div>`}
+  <div class="stack" style="gap:8px;min-width:0"><div class="row between"><span class="role">${stl?esc(stl)+" · ":""}Scheda PES</span>${S.canEdit?`<button class="btn small" id="pesEd">${none?"Compila scheda":"Modifica"}</button>`:""}</div>
+  <div class="pesgrid">${PES.map(([k,ab,name])=>{const x=pv[k];const val=x?x.v:0;return `<div class="pesrow" title="${esc(name)}${x&&x.est?" · stima dai dati, da confermare":""}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${val?Math.max(2,(val-40)/59*100):0}%;background:${x?(x.est?"var(--line)":pesColor(val)):"transparent"}"></i></span><b style="color:${x&&!x.est?(val>=75?pesColor(val):"var(--ink)"):"var(--muted)"}${x&&x.est?";font-style:italic;font-weight:600":""}">${val||"–"}</b></div>`}).join("")}</div>
+  <p class="muted" style="margin:0;font-size:12px">${anyEst?"In grigio corsivo: stima dai dati, finché non compili la voce. ":""}${sc!=null?`Valore calcetto ${Math.round(sc)}: punto di partenza della forza, conta meno man mano che gioca. `:""}Colpo di testa e calci piazzati sono solo descrittivi.</p></div></div>`}
 const ovrOf=(r,W)=>Math.max(40,Math.min(99,70+(+W.ovrScale||10)*(r||0)));
 function expectedGD(m,rat){const a=(m.a||[]).filter(e=>e&&e.p),b=(m.b||[]).filter(e=>e&&e.p);if(!a.length||!b.length)return 0;
   return 5*(a.reduce((s,e)=>s+(rat[e.p]||0),0)/a.length-b.reduce((s,e)=>s+(rat[e.p]||0),0)/b.length)}
@@ -539,7 +546,7 @@ async function saveAll(){if(S.saving){queueSave();return}S.saving=true;setSaveSt
   finally{S.saving=false}}
 window.addEventListener("beforeunload",e=>{if(S.admin&&(S.saveState==="pending"||S.saveState==="saving")){e.preventDefault();e.returnValue=""}});
 function vAdmin(app){
-  if(S.admin){app.innerHTML=`<div class="stack"><div><h1>Admin</h1><p class="sub">Sei nella gestione completa: ogni modifica viene salvata nel repository ${esc(S.remote.owner)}/${esc(S.remote.repo)} dopo un secondo e mezzo.</p></div>
+  if(S.admin){app.innerHTML=`<div class="stack"><div><h1>Admin</h1><p class="sub">Sei nella gestione completa: ogni modifica viene salvata nel repository ${esc(S.remote.owner)}/${esc(S.remote.repo)} dopo un secondo e mezzo.</p><p class="muted" style="font-size:12px;margin:4px 0 0">Versione del sito: ${esc(APP_VERSION)}</p></div>
     <div class="card pad stack"><div class="row between"><h3>Stato</h3><span class="pill">${S.saveState==="err"?"Errore":S.saveState==="saving"?"Salvataggio…":S.saveState==="pending"?"Da salvare":"Tutto salvato"}</span></div>
       <p class="muted" style="margin:0">${S.lastSave?"Ultimo salvataggio: "+esc(S.lastSave.toLocaleTimeString("it-IT")):"Nessuna modifica in questa sessione."} Gli ospiti vedono gli aggiornamenti dopo 1-2 minuti (ricaricando la pagina).</p>
       <div class="row"><button class="btn" id="adSave">Salva ora</button><button class="btn" id="adGuest">${S.guest?"Esci dalla vista ospite":"Vista ospite"}</button><button class="btn danger" id="adOut">Esci da admin</button></div></div>
@@ -652,7 +659,7 @@ function render(){renderTabs();if(S.locked&&!(S.remote&&route().v==="admin")){re
   const r=route();
   const gb=$("#guestBtn");gb.hidden=!S.isEditor;gb.textContent=S.guest?"Esci dalla vista ospite":"Vista ospite";gb.setAttribute("aria-pressed",String(S.guest&&S.isEditor));
   try{({classifiche:vRank,partite:vMatches,match:vMatch,giocatori:vPlayers,player:vPlayer,squadre:vTeams,stagioni:vSeasons,statistiche:vStats,albo:vAlbo,admin:vAdmin}[r.v])(app,r);
-    if(S.static&&S.exportedAt){app.insertAdjacentHTML("beforeend",`<p class="muted" style="font-size:12px;text-align:center;margin-top:24px">Sola lettura · aggiornata al ${esc(new Date(S.exportedAt).toLocaleDateString("it-IT",{day:"numeric",month:"long",year:"numeric"}))}</p>`)}
+    if(S.static&&S.exportedAt){app.insertAdjacentHTML("beforeend",`<p class="muted" style="font-size:12px;text-align:center;margin-top:24px">${S.admin?"Admin":"Sola lettura"} · dati aggiornati al ${esc(new Date(S.exportedAt).toLocaleDateString("it-IT",{day:"numeric",month:"long",year:"numeric"}))} · versione ${esc(APP_VERSION)}</p>`)}
     if(S.isEditor&&S.guest){app.insertAdjacentHTML("afterbegin",`<div class="note row between" style="margin-bottom:16px"><span><b>Vista ospite.</b> Vedi la pagina come i tuoi amici: niente voti, niente OVR, niente modifiche. Anche i PNG esportati sono identici ai loro.</span><button type="button" class="btn small" id="guestExit">Esci</button></div>`);$("#guestExit").onclick=toggleGuest}}
   catch(e){console.error(e);app.innerHTML=`<div class="empty card"><h3>Qualcosa è andato storto</h3><p>${esc(e.message)}</p></div>`}
 }
@@ -792,14 +799,14 @@ function vStats(app){
     ${rows.map(p=>`<tr class="click ${st[p].gp<3?"below":""}" data-go="player-${esc(p)}"><td class="l"><span class="who">${avatarHTML(p)}${esc(pName(p))}</span></td>${COLS.map(c=>`<td ${c[0]===ss.k?'class="big"':""}>${c[3](c[2](st[p]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   // attributi + confronto (solo gestione)
   let adv="";
-  if(showOvr()){const at=playerAttrs(f);const AC=[["ovr","OVR",p=>st[p].ovr],...ATTRS.map(([k,ab])=>[k,ab,p=>at[p]?at[p][k]:70])];
+  if(showOvr()){const at=playerAttrs(f);const AC=[["ovr","OVR",p=>st[p].ovr],...PES.map(([k,ab])=>[k,ab,p=>{const x=pesValues(p,f)[k];return x?x.v:0}])];
     const as=S.attrSort||{k:"ovr",d:-1};const ac=AC.find(c=>c[0]===as.k)||AC[0];const ar=ids.slice().sort((a,b)=>as.d*(ac[2](a)-ac[2](b))||pName(a).localeCompare(pName(b),"it"));
     const ps=ids.slice().sort((a,b)=>pName(a).localeCompare(pName(b),"it"));const cmp=S.cmp||{};const ca=ids.includes(cmp.a)?cmp.a:ar[0],cb=ids.includes(cmp.b)&&cmp.b!==ca?cmp.b:ar.find(p=>p!==ca);
-    const CR=[["OVR",p=>st[p].ovr,v=>fmt(v,0),99],...ATTRS.map(([k,ab,name])=>[name,p=>at[p]?at[p][k]:70,v=>v,99]),["Presenze",p=>st[p].gp,v=>v,null],["Gol",p=>st[p].g,v=>v,null],["Gol/PG",p=>st[p].gpg,v=>fmt(v,2),null],["MVP",p=>st[p].mvp,v=>v,null],["% vittorie",p=>st[p].w/st[p].gp,v=>pct(v),1]];
+    const CR=[["OVR",p=>st[p].ovr,v=>fmt(v,0),99],...PES.map(([k,ab,name])=>[name,p=>{const x=pesValues(p,f)[k];return x?x.v:0},v=>v||"–",99]),["Presenze",p=>st[p].gp,v=>v,null],["Gol",p=>st[p].g,v=>v,null],["Gol/PG",p=>st[p].gpg,v=>fmt(v,2),null],["MVP",p=>st[p].mvp,v=>v,null],["% vittorie",p=>st[p].w/st[p].gp,v=>pct(v),1]];
     const side=(v,max,win,cls)=>`<div class="cmp-side ${cls} ${win?"win":""}"><b>${v[1]}</b><span class="cmp-bar"><i style="width:${Math.max(2,Math.min(100,v[0]/max*100))}%"></i></span></div>`;
     adv=`<div class="card pad stack"><div class="row between"><div><h2>Attributi</h2><p class="sub">Visibili solo a te. Tocca un'intestazione per ordinare.</p></div></div>
-      <div class="tbl-wrap"><table><thead><tr><th class="l">Giocatore</th><th class="l">Ruolo</th>${AC.map(c=>`<th class="sk" data-ak="${c[0]}" ${c[0]===as.k?`aria-sort="${as.d<0?"descending":"ascending"}"`:""} title="${esc((ATTRS.find(a=>a[0]===c[0])||[0,0,"OVR","forza complessiva"]).slice(2).join(": "))}">${c[1]}${c[0]===as.k?(as.d<0?" ▾":" ▴"):""}</th>`).join("")}<th class="l">Forma</th><th class="l">Vs attese</th></tr></thead><tbody>
-      ${ar.map(p=>`<tr class="click ${st[p].gp<3?"below":""}" data-go="player-${esc(p)}"><td class="l"><span class="who">${avatarHTML(p)}${esc(pName(p))}</span></td><td class="l role">${esc(roleShort(S.players[p]?.role))}</td>${AC.map(c=>`<td ${c[0]===as.k?'class="big"':""}>${fmt(c[2](p),0)}${c[0]!=="ovr"&&at[p]&&at[p].man[c[0]]?"✎":""}</td>`).join("")}<td class="l">${formChip(p,true)}</td><td class="l">${playerForm(p)?`<span class="fchip ${playerForm(p).perf[0]}">${esc(playerForm(p).perf[1])}</span>`:"—"}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="tbl-wrap"><table><thead><tr><th class="l">Giocatore</th><th class="l">Ruolo</th>${AC.map(c=>`<th class="sk" data-ak="${c[0]}" ${c[0]===as.k?`aria-sort="${as.d<0?"descending":"ascending"}"`:""} title="${esc(c[0]==="ovr"?"OVR: forza complessiva":(PES.find(a=>a[0]===c[0])||[0,0,""])[2])}">${c[1]}${c[0]===as.k?(as.d<0?" ▾":" ▴"):""}</th>`).join("")}<th class="l">Forma</th><th class="l">Vs attese</th></tr></thead><tbody>
+      ${ar.map(p=>`<tr class="click ${st[p].gp<3?"below":""}" data-go="player-${esc(p)}"><td class="l"><span class="who">${avatarHTML(p)}${esc(pName(p))}</span></td><td class="l role">${esc(roleShort(S.players[p]?.role))}</td>${AC.map(c=>`<td ${c[0]===as.k?'class="big"':""}>${c[0]==="ovr"?fmt(c[2](p),0):(x=>x?`<span style="${x.est?"color:var(--muted);font-style:italic":`color:${x.v>=75?pesColor(x.v):"var(--ink)"};font-weight:700`}">${x.v}</span>`:"–")(pesValues(p,f)[c[0]])}</td>`).join("")}<td class="l">${formChip(p,true)}</td><td class="l">${playerForm(p)?`<span class="fchip ${playerForm(p).perf[0]}">${esc(playerForm(p).perf[1])}</span>`:"—"}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="card pad stack"><h2>Confronto</h2><div class="row"><select id="cmpA" aria-label="Primo giocatore">${ps.map(p=>`<option value="${esc(p)}" ${p===ca?"selected":""}>${esc(pName(p))}</option>`).join("")}</select><span class="muted">contro</span>
       <select id="cmpB" aria-label="Secondo giocatore">${ps.map(p=>`<option value="${esc(p)}" ${p===cb?"selected":""}>${esc(pName(p))}</option>`).join("")}</select></div>
       ${ca&&cb?`<div class="cmp"><div class="cmp-row"><div class="who" style="justify-content:flex-end">${esc(pName(ca))}${avatarHTML(ca)}</div><div></div><div class="who">${avatarHTML(cb)}${esc(pName(cb))}</div></div>
@@ -890,8 +897,8 @@ function vRank(app){
     body=`<div class="card tbl-wrap"><table><thead><tr><th class="l">#</th><th class="l">Giocatore</th><th>MVP</th><th>PG</th><th>MVP ogni</th></tr></thead><tbody>`+
     (rows.map(r=>`<tr class="click" data-go="player-${esc(r.id)}"><td class="pos ${r.pos===1?"p1":""}">${r.pos}</td><td class="l"><span class="who">${avatarHTML(r.id)}${esc(pName(r.id))}</span></td><td class="big">${r.mvp}</td><td>${r.gp}</td><td>${fmt(r.gp/r.mvp,1)} partite</td></tr>`).join("")||`<tr><td colspan="5" class="l muted">Nessun MVP assegnato.</td></tr>`)+`</tbody></table></div>`}
   else{const rows=rankPower(st);
-    body=`<p class="muted" style="margin:0 0 10px;font-size:13px">${showVotes()?"MV = media dei voti partita: come hai giocato (la vedi solo tu). ":""}OVR = quanto sei forte, da 40 a 99 (70 = nella media): misura di quanti gol la tua presenza sposta la differenza reti, tenendo conto di compagni e avversari. Impatto = quei gol a partita. Con poche partite l’OVR resta vicino a 70. È il valore usato per fare le squadre. Righe attenuate: meno di 3 presenze.</p><div class="card tbl-wrap"><table><thead><tr><th class="l">#</th><th class="l">Giocatore</th><th class="l">Ruolo</th><th>OVR</th><th title="Gol di differenza a partita">Impatto</th>${showVotes()?"<th>MV</th>":""}<th>PG</th>${ATTRS.map(a=>`<th title="${a[2]}: ${a[3]}">${a[1]}</th>`).join("")}</tr></thead><tbody>`+
-    rows.map(r=>`<tr class="click ${r.gp<3?"below":""}" data-go="player-${esc(r.id)}"><td class="pos ${r.pos===1?"p1":""}">${r.pos}</td><td class="l"><span class="who">${avatarHTML(r.id)}${esc(pName(r.id))}</span></td><td class="l role">${esc(roleIt(S.players[r.id]?.role))}</td><td class="big">${fmt(r.ovr,0)}</td><td>${(r.rapm>=0?"+":"−")+fmt(Math.abs(r.rapm),2)}</td>${showVotes()?`<td>${fmt(r.mv,1)}</td>`:""}<td>${r.gp}</td>${attrCells(r.id,f)}</tr>`).join("")+`</tbody></table></div>`}
+    body=`<p class="muted" style="margin:0 0 10px;font-size:13px">${showVotes()?"MV = media dei voti partita: come hai giocato (la vedi solo tu). ":""}OVR = quanto sei forte, da 40 a 99 (70 = nella media): misura di quanti gol la tua presenza sposta la differenza reti, tenendo conto di compagni e avversari. Impatto = quei gol a partita. Con poche partite l’OVR resta vicino a 70. È il valore usato per fare le squadre. Righe attenuate: meno di 3 presenze.</p><div class="card tbl-wrap"><table><thead><tr><th class="l">#</th><th class="l">Giocatore</th><th class="l">Ruolo</th><th>OVR</th><th title="Gol di differenza a partita">Impatto</th>${showVotes()?"<th>MV</th>":""}<th>PG</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr class="click ${r.gp<3?"below":""}" data-go="player-${esc(r.id)}"><td class="pos ${r.pos===1?"p1":""}">${r.pos}</td><td class="l"><span class="who">${avatarHTML(r.id)}${esc(pName(r.id))}</span></td><td class="l role">${esc(roleIt(S.players[r.id]?.role))}</td><td class="big">${fmt(r.ovr,0)}</td><td>${(r.rapm>=0?"+":"−")+fmt(Math.abs(r.rapm),2)}</td>${showVotes()?`<td>${fmt(r.mv,1)}</td>`:""}<td>${r.gp}</td></tr>`).join("")+`</tbody></table></div>`}
   app.innerHTML=`<div class="stack"><div class="row between"><div><h1>Classifiche</h1><p class="sub">${esc(scopeLabel())} · ${ms.length} partite giocate</p></div>
     <div class="row">${S.canEdit&&f!=="all"&&S.seasons[f]&&!S.seasons[f].closed&&ms.length?`<button class="btn" id="closeSeason">Chiudi stagione</button>`:""}${t==="power"?`<span class="muted" style="font-size:12px">Visibile solo a te · non esportabile</span>`:`<button class="btn primary" id="expRank">Esporta PNG</button>`}</div></div>
     ${f!=="all"&&S.seasons[f]?.awards?podiumHTML(f):""}${f==="all"?alboHTML():""}
@@ -1097,8 +1104,7 @@ function openPlayerEditor(id){const p=id?{...S.players[id],role:normRole(S.playe
   <div class="two"><label class="f">Ruolo<select id="pe-role">${ROLES.map(r=>`<option value="${r[0]}" ${r[0]===p.role?"selected":""}>${r[1]}</option>`).join("")}</select></label>
   <label class="f">Stile di gioco<select id="pe-style"></select></label></div>
   <label class="row" style="gap:6px"><input type="checkbox" id="pe-act" ${p.active!==false?"checked":""}> Attivo (compare nei menu di partite e squadre)</label>
-  ${id?(()=>{const au=playerAttrs("all")[id]||{};const man=p.attr||{};return `<div><h3 style="margin-bottom:2px">Statistiche: correzione manuale</h3><p class="muted" style="margin:0 0 8px;font-size:12px">Lascia vuoto per il valore calcolato (tra parentesi). Fisico e Tecnica sono stime indirette: qui puoi metterci il vostro giudizio. Visibili solo a chi gestisce.</p>
-  <div class="row">${ATTRS.map(([k,ab,name])=>`<label class="f">${ab} (${au[k]!=null&&!(au.man||{})[k]?au[k]:"auto"})<input type="number" min="40" max="99" id="pe-${k}" value="${man[k]??""}" placeholder="auto"></label>`).join("")}</div></div>`})():""}</div>`;
+</div>`;
   const fillStyles=()=>{const r=b.querySelector("#pe-role").value,sel=b.querySelector("#pe-style"),cur=sel.value||p.style||"";const opts=STYLES[r]||[];
     sel.innerHTML=`<option value="">— da scegliere —</option>`+opts.map(([k,l])=>`<option value="${k}" ${k===cur?"selected":""}>${l}</option>`).join("")};
   fillStyles();b.querySelector("#pe-role").addEventListener("change",fillStyles);
@@ -1112,7 +1118,7 @@ function openPlayerEditor(id){const p=id?{...S.players[id],role:normRole(S.playe
     if(disp==="short"){const sn=shortName({firstName:first,lastName:last});const dup=Object.entries(S.players).find(([k])=>k!==id&&pName(k).toLowerCase()===sn.toLowerCase());if(dup){toast(`“${sn}” è già usato da ${dup[1].name}: scegli l’alias per uno dei due.`);return}}
     let nid=id;if(!nid){nid="p-"+safeId(name);if(S.players[nid])nid+="-"+Date.now().toString(36).slice(-4)}
     const doc={...(id?S.players[id]:{photo:null}),name,firstName:first||null,lastName:last||null,display:disp,role:$("#pe-role").value,style:$("#pe-style").value||null,active:$("#pe-act").checked};
-    if(id){const at={};ATTRS.forEach(([k])=>{const el=$("#pe-"+k);const v=el&&el.value.trim();if(v!==""&&v!=null&&!isNaN(+v))at[k]=Math.max(40,Math.min(99,Math.round(+v)))});doc.attr=Object.keys(at).length?at:null}
+    
     if(await dbSet("players/"+nid,doc)){closeModal();toast("Giocatore salvato");if(!id)location.hash="player-"+nid}
   },"primary"]]);
 }
@@ -1138,7 +1144,7 @@ function vPlayer(app,r){const id=r.id;const p=S.players[id];
   <div class="card pad row" style="gap:16px">${S.canEdit&&(S.assets||S.static)?`<label style="cursor:pointer;position:relative" title="Cambia foto">${avatarHTML(id,"lg")}<input type="file" accept="image/*" id="photoIn" style="position:absolute;inset:0;opacity:0;cursor:pointer" aria-label="Carica foto"></label>`:avatarHTML(id,"lg")}
     <div style="min-width:0"><h1>${esc(pName(id))}</h1>${(()=>{const alt=p.display==="short"&&shortName(p)?p.name:fullName(p);return alt&&alt!==pName(id)?`<div class="muted" style="font-size:14px;margin-top:2px">${esc(p.display==="short"&&shortName(p)?"alias: "+alt:alt)}</div>`:""})()}<div class="row" style="margin-top:6px"><span class="pill">${esc(roleIt(p.role))}</span>${styleName(p.role,p.style)?`<span class="pill">${esc(styleName(p.role,p.style))}</span>`:""}${p.active===false?'<span class="pill">Non attivo</span>':""}${S.canEdit&&(S.assets||S.static)?`<span class="muted" style="font-size:12px">Tocca la foto per cambiarla</span>`:""}${S.canEdit&&(p.photo||p.photoData)?`<button class="btn small" id="rmPhoto">Rimuovi foto</button>`:""}</div>
     ${s?`<div class="row" style="margin-top:10px;gap:4px" aria-label="Ultime 5">${s.log.slice(-5).map(L=>`<span class="res ${L.res}" title="G${L.m.day}: ${L.gf}–${L.ga}">${L.res}</span>`).join("")}<span class="muted" style="font-size:12px;margin-left:6px">ultime ${Math.min(5,s.log.length)}</span></div>`:""}</div></div>
-  ${s&&showOvr()?attrCard(id,f,s.ovr)+storyCard(id,f)+formCard(id):""}${showOvr()?pesCard(id):""}
+  ${showOvr()?attrCard(id,f,s?s.ovr:ovrOf(pesPriors()[id]||0,weights(currentSeasonId()))):""}${s&&showOvr()?storyCard(id,f)+formCard(id):""}
   ${s?`<div><h3 style="margin-bottom:8px">${esc(scopeLabel())}</h3><div class="kpis">${kp(s.gp,"Presenze")}${kp(`${s.w}-${s.d}-${s.l}`,"V-P-S")}${kp(s.g,"Gol")}${kp(s.mvp,"MVP")}${kp(fmtPts(s.pts),"Punti")}${kp(fmt(s.ppg,2),"Punti/PG")}${showOvr()?kp(fmt(s.ovr,0),"OVR")+kp((s.rapm>=0?"+":"−")+fmt(Math.abs(s.rapm),2),"Impatto gol/PG"):""}${showVotes()?kp(fmt(s.mv,1),"Media voto"):""}${kp(pct(s.share),"% gol squadra")}${kp(pct(s.w/s.gp),"% vittorie")}</div></div>
   <div class="card pad"><h3>Punti partita per partita</h3><div id="ptsChart" style="margin-top:8px"></div></div>${syn}`:`<div class="empty card"><h3>Nessuna presenza in ${esc(scopeLabel())}</h3><p>Scegli un'altra stagione dal menu in alto.</p></div>`}
   ${career.length?`<div class="card"><div class="pad" style="padding-bottom:0"><h3>Carriera per stagione</h3></div><div class="tbl-wrap"><table><thead><tr><th class="l">Stagione</th><th>PG</th><th>V</th><th>P</th><th>S</th><th>Gol</th><th>MVP</th><th>Punti</th><th>Pt/PG</th>${showOvr()?"<th>OVR</th>":""}</tr></thead><tbody>
@@ -1503,9 +1509,9 @@ async function exportCard(id,f,s){await document.fonts.ready;const at=playerAttr
   ctx.fillStyle=T.ink;ctx.font='800 120px "Barlow Condensed"';ctx.textAlign="center";ctx.fillText(fitText(ctx,pName(id).toUpperCase(),x1-x0-120),cx,ny+105);
   const stl=styleName(S.players[id]?.role,S.players[id]?.style);if(stl){ctx.font='700 34px "Barlow Condensed"';ctx.fillStyle=T.line;ctx.fillText(stl.toUpperCase(),cx,ny+170)}
   // statistiche 3 | 2
-  const ST=[["att","ATT"],["sho","TIR"],["tec","TEC"],["def","DIF"],["phy","FIS"]];const sy=ny+270;const cols=[cx-330,cx-180,cx-30,cx+170,cx+320];
-  ST.forEach(([k,l],i)=>{ctx.fillStyle=T.ink;ctx.font='800 96px "Barlow Condensed"';ctx.fillText(String(at[k]),cols[i],sy);ctx.font='700 58px "Barlow Condensed"';ctx.fillText(l,cols[i],sy+66)});
-  ctx.fillStyle=T.line;ctx.fillRect(cx+70,sy-80,4,160);
+  const pv=pesValues(id,f);const ST=[["spd","VEL"],["sho","TIR"],["pas","PAS"],["dri","DRI"],["def","DIF"],["str","FIS"]];const sy=ny+270;const cols=[cx-345,cx-215,cx-85,cx+85,cx+215,cx+345];
+  ST.forEach(([k,l],i)=>{ctx.fillStyle=T.ink;ctx.font='800 92px "Barlow Condensed"';ctx.fillText(String(pv[k]?pv[k].v:"–"),cols[i],sy);ctx.font='700 58px "Barlow Condensed"';ctx.fillText(l,cols[i],sy+66)});
+  ctx.fillStyle=T.line;ctx.fillRect(cx-2,sy-80,4,160);
   // piede
   ctx.fillStyle=T.line;ctx.fillRect(cx-200,sy+110,400,3);drawBall(ctx,cx-150,sy+165,20);ctx.fillStyle=T.ink;ctx.font='700 34px "Barlow Condensed"';ctx.textAlign="left";
   ctx.fillText(fitText(ctx,`${(S.config.name||"Calcetto").toUpperCase()} · ${scopeLabel().toUpperCase()}`,330),cx-115,sy+177);
