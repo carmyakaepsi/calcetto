@@ -191,6 +191,11 @@ th.sk{cursor:pointer;user-select:none}th.sk:hover{color:var(--ink)}th.sk[aria-so
 .fchip.eq{background:var(--surface-2);color:var(--muted);border-color:var(--line)}.fchip.na{color:var(--muted)}
 .fchip.dn{background:color-mix(in srgb,var(--loss) 12%,var(--surface));color:var(--loss)}.fchip.dn2{background:color-mix(in srgb,var(--loss) 22%,var(--surface));color:var(--loss)}
 .fchip.over{background:var(--gold-soft);color:var(--ink)}.fchip.under{background:color-mix(in srgb,var(--blu) 14%,var(--surface));color:var(--blu)}
+.pesgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px}
+.pesrow{display:grid;grid-template-columns:34px minmax(0,1fr) 70px 30px;gap:8px;align-items:center}
+.pesab{font:800 13px var(--f-display);letter-spacing:.05em;color:var(--muted)}.pesn{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pesbar{height:8px;border-radius:4px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}.pesbar i{display:block;height:100%}
+.pesrow b{font:800 20px var(--f-display);text-align:right;font-variant-numeric:tabular-nums}
 .ovr-t{font:600 13px var(--f-body);color:var(--muted);letter-spacing:.02em;text-transform:none;margin-top:2px}
 .match-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:20px 16px}
 .match-head .score{font-size:56px}
@@ -244,8 +249,8 @@ th.sk{cursor:pointer;user-select:none}th.sk:hover{color:var(--ink)}th.sk[aria-so
 </style></head><body><header class="top"><div class="wrap">
   <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="#fff"></circle><path d="M14 7.5l5.2 3.8-2 6.1h-6.4l-2-6.1z" fill="#13241a"></path><path d="M14 1.5v6M19.2 11.3l5.8-1.9M17.2 17.4l3.6 5M10.8 17.4l-3.6 5M8.8 11.3L3 9.4" stroke="#13241a" stroke-width="1.6"></path></svg><span id="brandName">Calcetto</span></div>
   <label class="sr" for="seasonSel" style="position:absolute;left:-9999px">Stagione</label>
-  <select id="seasonSel" aria-label="Stagione"><option value="s1" selected="">Stagione 1</option><option value="all">Tutte le stagioni</option></select>
-  <button type="button" id="guestBtn" class="gbtn" aria-pressed="false">Vista ospite</button>
+  <select id="seasonSel" aria-label="Stagione"></select>
+  <button type="button" id="guestBtn" class="gbtn" hidden="" aria-pressed="false">Vista ospite</button>
 </div></header><nav class="tabs" aria-label="Sezioni"><div class="wrap" id="tabs"><a href="#classifiche" aria-current="page">Classifiche</a><a href="#partite">Partite</a><a href="#giocatori">Giocatori</a><a href="#statistiche">Statistiche</a><a href="#albo">Albo d’oro</a><a href="#squadre">Fai le squadre</a><a href="#stagioni">Stagioni e pesi</a></div></nav><main class="wrap" id="app"></main><div id="modalRoot"></div>
 <script>window.STATIC_REMOTE={"owner":"carmyakaepsi","repo":"calcetto","branch":"main"};</script>
 <script>
@@ -262,7 +267,7 @@ const styleName=(role,st)=>((STYLES[normRole(role)]||[]).find(x=>x[0]===st)||[0,
 const isWing=pl=>!!(pl&&(pl.style||"").startsWith("ala-"))||(pl&&pl.role==="Winger");
 const roleIt=r=>(ROLES.find(x=>x[0]===normRole(r))||[r,r||"—"])[1];
 const roleShort=r=>(ROLES.find(x=>x[0]===normRole(r))||[0,0,"—"])[2];
-const DEFAULT_W={presence:3,win:3,draw:1,loss:0,diffFactor:0.5,diffCap:0,diffThreshold:0,diffBonus:1,mvp:1,minPresencePct:0,vBase:6,vWin:0.4,vLoss:-0.4,vSurplus:0.1,vSurplusCap:0.6,vGoal:0.6,vGoalCap:1.8,vMvp:0.8,vDef:0.1,vDefCap:0.5,ovrLambda:20,ovrHalfLife:40,ovrScale:10,gkBonus:1};
+const DEFAULT_W={presence:3,win:3,draw:1,loss:0,diffFactor:0.5,diffCap:0,diffThreshold:0,diffBonus:1,mvp:1,minPresencePct:0,vBase:6,vWin:0.4,vLoss:-0.4,vSurplus:0.1,vSurplusCap:0.6,vGoal:0.6,vGoalCap:1.8,vMvp:0.8,vDef:0.1,vDefCap:0.5,ovrLambda:20,ovrHalfLife:40,ovrScale:10,gkBonus:1,pesPrior:1};
 /* vantaggio di avere un portiere di ruolo contro una squadra che si alterna in porta (gol a partita), usato per fare le squadre e nelle simulazioni */
 const hasGK=arr=>(arr||[]).some(e=>normRole(S.players[e&&e.p!==undefined?e.p:e]?.role)==="Goalkeeper");
 const gkGD=(a,b)=>(+weights(currentSeasonId()).gkBonus||0)*((hasGK(a)?1:0)-(hasGK(b)?1:0));
@@ -333,7 +338,7 @@ function fitRatings(ms,W){const ids=[...new Set(ms.flatMap(m=>[...(m.a||[]),...(
   ms.forEach((m,t)=>{const a=(m.a||[]).filter(e=>e&&e.p),bb=(m.b||[]).filter(e=>e&&e.p);if(!a.length||!bb.length)return;const w=Math.pow(0.5,(N-1-t)/hl);
     const x=new Map();a.forEach(e=>x.set(ix[e.p],(x.get(ix[e.p])||0)+5/a.length));bb.forEach(e=>x.set(ix[e.p],(x.get(ix[e.p])||0)-5/bb.length));
     const y=(+m.scoreA||0)-(+m.scoreB||0);const ent=[...x];for(const [i,xi] of ent){b[i]+=w*xi*y;for(const [j,xj] of ent)A[i][j]+=w*xi*xj}});
-  const lam=Math.max(0.01,+W.ovrLambda||20);for(let i=0;i<n;i++)A[i][i]+=lam;
+  const lam=Math.max(0.01,+W.ovrLambda||20);const pr=pesPriors();for(let i=0;i<n;i++){A[i][i]+=lam;b[i]+=lam*(pr[ids[i]]||0)}
   const r=solveLin(A,b);const out={};ids.forEach((p,i)=>out[p]=r[i]);return out}
 /* ATTACCO e DIFESA: plus/minus separato su gol fatti e subiti dalla squadra (ridge, stessa prudenza e memoria dell'OVR).
    Per ogni partita e squadra: gol fatti − media = 5·(media attacco propri) − 5·(media difesa avversari). */
@@ -388,7 +393,30 @@ function seasonAvgGoals(){return memo("avgG",()=>{const t={};for(const m of Obje
 function ovrMapBefore(m){return memo("before|"+(m?m.seasonId+":"+m.day:"all"),()=>{const W=weights(currentSeasonId());const all=matchesFor("all");
   const ms=m?all.filter(x=>seasonNum(x.seasonId)<seasonNum(m.seasonId)||(seasonNum(x.seasonId)===seasonNum(m.seasonId)&&x.day<m.day)):all;
   const rat=fitRatings(ms,W);const map={};for(const k in rat)map[k]=ovrOf(rat[k],W);return {map,avg:ovrOf(0,W),rat}})}
-function teamOvr(ids,om){if(!ids.length)return null;return ids.reduce((s,i)=>s+(om.map[i]??om.avg),0)/ids.length}
+/* ===== SCHEDA PES (valutazioni manuali 1-99). Le voci che contano nel calcetto formano un valore complessivo,
+   usato solo come PUNTO DI PARTENZA della forza: con poche partite pesa molto, con tante prevalgono i risultati. ===== */
+const PES=[["att","ATT","Attacco"],["def","DIF","Difesa"],["str","FIS","Fisico"],["sta","RES","Resistenza"],["spd","VEL","Velocità"],["dri","DRI","Dribbling"],
+  ["pas","PAS","Passaggi"],["sho","TIR","Tiro"],["hea","TES","Colpo di testa"],["set","CPZ","Calci piazzati"],["tec","TEC","Tecnica"]];
+const PES_W={att:.12,def:.14,str:.06,sta:.14,spd:.18,dri:.1,pas:.14,sho:.08,tec:.04,hea:0,set:0};
+const pesColor=v=>v>=95?"#e0262c":v>=90?"#f07f22":v>=80?"#d9b417":v>=75?"#3ea64a":"var(--muted)";
+function pesScore(pl){const v=pl&&pl.pes;if(!v)return null;let sw=0,sx=0,n=0;for(const [k,w] of Object.entries(PES_W)){const x=+v[k];if(w>0&&x>0){sw+=w;sx+=w*x;n++}}return n>=5?sx/sw:null}
+function pesPriors(){return memo("pesPri",()=>{const W=weights(currentSeasonId());const f=+W.pesPrior;const out={};if(!(f>0))return out;
+  const sc=Object.entries(S.players).map(([k,p])=>[k,pesScore(p)]).filter(x=>x[1]!=null);if(!sc.length)return out;
+  const m=sc.length>=4?sc.reduce((a,x)=>a+x[1],0)/sc.length:70;for(const [k,c] of sc)out[k]=Math.max(-0.8,Math.min(0.8,(c-m)/10*0.3))*f;return out})}
+function pesCard(id){const p=S.players[id]||{};const v=p.pes||{};const has=PES.some(([k])=>+v[k]>0);const sc=pesScore(p);const r0=pesPriors()[id];
+  return `<div class="card pad stack" style="gap:10px"><div class="row between"><h3>Scheda PES</h3>${S.canEdit?`<button class="btn small" id="pesEd">${has?"Modifica":"Compila scheda"}</button>`:""}</div>
+  ${has?`<div class="pesgrid">${PES.map(([k,ab,name])=>{const x=+v[k]||0;return `<div class="pesrow" title="${esc(name)}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${x}%;background:${x?pesColor(x):"transparent"}"></i></span><b style="color:${x?pesColor(x):"var(--muted)"}">${x||"–"}</b></div>`}).join("")}</div>
+  <p class="muted" style="margin:0;font-size:12px">${sc!=null?`Valore calcetto ${Math.round(sc)} · come punto di partenza sposta la forza di ${r0>=0?"+":"−"}${fmt(Math.abs((r0||0)*(+weights(currentSeasonId()).ovrScale||10)),1)} OVR (conta meno man mano che gioca).`:"Servono almeno 5 voci tra quelle usate per la forza."} Colpo di testa e calci piazzati sono solo descrittivi: nel calcetto contano poco.</p>`
+  :`<p class="muted" style="margin:0">Nessuna valutazione. Compilala per dare una forza di partenza ai giocatori con poche partite.</p>`}</div>`}
+function openPesEditor(id){const p=S.players[id]||{};const v=p.pes||{};const b=document.createElement("div");
+  b.innerHTML=`<div class="stack"><p class="muted" style="margin:0;font-size:13px">Da 1 a 99, come nei videogiochi: 75 buono, 80 ottimo, 90 fenomeno. Lascia vuoto ciò che non sai giudicare. Visibile solo a chi gestisce.</p>
+  <div class="pesgrid">${PES.map(([k,ab,name])=>`<label class="f">${ab} · ${esc(name)}<input type="number" min="1" max="99" id="pes-${k}" value="${v[k]??""}" placeholder="–"></label>`).join("")}</div>
+  <button type="button" class="btn small" id="pesSug">Riempi i vuoti con i dati</button></div>`;
+  b.querySelector("#pesSug").onclick=()=>{const a=playerAttrs("all")[id];if(!a){toast("Nessun dato per questo giocatore.");return}const map={att:a.att,def:a.def,sho:a.sho,sta:a.phy,tec:a.tec};
+    for(const [k,x] of Object.entries(map)){const el=b.querySelector("#pes-"+k);if(el&&!el.value)el.value=x}toast("Suggerimenti inseriti: controllali")};
+  openModal(`Scheda PES · ${pName(id)}`,b,[["Annulla",closeModal],["Salva",async()=>{const o={};for(const [k] of PES){const x=Math.round(+b.querySelector("#pes-"+k).value);if(x>=1&&x<=99)o[k]=x}
+    if(await dbUpdate("players/"+id,{pes:Object.keys(o).length?o:null})){closeModal();toast("Scheda salvata")}},"primary"]],true)}
+function teamOvr(ids,om){if(!ids.length)return null;return ids.reduce((s,i)=>s+(om.map[i]??(pesPriors()[i]?ovrOf(pesPriors()[i],weights(currentSeasonId())):om.avg)),0)/ids.length}
 /* Voti di tutti i giocatori di una partita. Regola di coerenza: l'MVP (scelto dal gruppo) ha sempre il voto più alto
    della partita; se la formula lo mette sotto qualcuno, sale a 0,1 sopra il migliore dei non-MVP (massimo 10). */
 function matchVotes(m,ov){const W=weights(m.seasonId,ov);const avgG=seasonAvgGoals()[m.seasonId];const exA=expectedGD(m,preRatings()[m.id]||{});const out={},raw={};
@@ -1109,7 +1137,7 @@ function vPlayer(app,r){const id=r.id;const p=S.players[id];
   <div class="card pad row" style="gap:16px">${S.canEdit&&(S.assets||S.static)?`<label style="cursor:pointer;position:relative" title="Cambia foto">${avatarHTML(id,"lg")}<input type="file" accept="image/*" id="photoIn" style="position:absolute;inset:0;opacity:0;cursor:pointer" aria-label="Carica foto"></label>`:avatarHTML(id,"lg")}
     <div style="min-width:0"><h1>${esc(pName(id))}</h1>${(()=>{const alt=p.display==="short"&&shortName(p)?p.name:fullName(p);return alt&&alt!==pName(id)?`<div class="muted" style="font-size:14px;margin-top:2px">${esc(p.display==="short"&&shortName(p)?"alias: "+alt:alt)}</div>`:""})()}<div class="row" style="margin-top:6px"><span class="pill">${esc(roleIt(p.role))}</span>${styleName(p.role,p.style)?`<span class="pill">${esc(styleName(p.role,p.style))}</span>`:""}${p.active===false?'<span class="pill">Non attivo</span>':""}${S.canEdit&&(S.assets||S.static)?`<span class="muted" style="font-size:12px">Tocca la foto per cambiarla</span>`:""}${S.canEdit&&(p.photo||p.photoData)?`<button class="btn small" id="rmPhoto">Rimuovi foto</button>`:""}</div>
     ${s?`<div class="row" style="margin-top:10px;gap:4px" aria-label="Ultime 5">${s.log.slice(-5).map(L=>`<span class="res ${L.res}" title="G${L.m.day}: ${L.gf}–${L.ga}">${L.res}</span>`).join("")}<span class="muted" style="font-size:12px;margin-left:6px">ultime ${Math.min(5,s.log.length)}</span></div>`:""}</div></div>
-  ${s&&showOvr()?attrCard(id,f,s.ovr)+storyCard(id,f)+formCard(id):""}
+  ${s&&showOvr()?attrCard(id,f,s.ovr)+storyCard(id,f)+formCard(id):""}${showOvr()?pesCard(id):""}
   ${s?`<div><h3 style="margin-bottom:8px">${esc(scopeLabel())}</h3><div class="kpis">${kp(s.gp,"Presenze")}${kp(`${s.w}-${s.d}-${s.l}`,"V-P-S")}${kp(s.g,"Gol")}${kp(s.mvp,"MVP")}${kp(fmtPts(s.pts),"Punti")}${kp(fmt(s.ppg,2),"Punti/PG")}${showOvr()?kp(fmt(s.ovr,0),"OVR")+kp((s.rapm>=0?"+":"−")+fmt(Math.abs(s.rapm),2),"Impatto gol/PG"):""}${showVotes()?kp(fmt(s.mv,1),"Media voto"):""}${kp(pct(s.share),"% gol squadra")}${kp(pct(s.w/s.gp),"% vittorie")}</div></div>
   <div class="card pad"><h3>Punti partita per partita</h3><div id="ptsChart" style="margin-top:8px"></div></div>${syn}`:`<div class="empty card"><h3>Nessuna presenza in ${esc(scopeLabel())}</h3><p>Scegli un'altra stagione dal menu in alto.</p></div>`}
   ${career.length?`<div class="card"><div class="pad" style="padding-bottom:0"><h3>Carriera per stagione</h3></div><div class="tbl-wrap"><table><thead><tr><th class="l">Stagione</th><th>PG</th><th>V</th><th>P</th><th>S</th><th>Gol</th><th>MVP</th><th>Punti</th><th>Pt/PG</th>${showOvr()?"<th>OVR</th>":""}</tr></thead><tbody>
@@ -1118,6 +1146,7 @@ function vPlayer(app,r){const id=r.id;const p=S.players[id];
   ${s?`<div class="card"><div class="pad" style="padding-bottom:0"><h3>Partite</h3></div><div class="tbl-wrap"><table><thead><tr><th class="l">Giornata</th><th class="l">Squadra</th><th>Esito</th><th>Gol</th><th>MVP</th><th>Punti</th>${showVotes()?"<th>Voto</th>":""}</tr></thead><tbody>
     ${s.log.slice().reverse().map(L=>{const t=teamNames(L.m.seasonId);return `<tr class="click" data-go="match-${esc(L.m.id)}"><td class="l">G${L.m.day}${f==="all"?` <span class="muted">${esc(S.seasons[L.m.seasonId]?.name||"")}</span>`:""}</td><td class="l">${esc(L.side==="a"?t.a:t.b)}</td><td><span class="res ${L.res}">${L.res}</span> ${L.gf}–${L.ga}</td><td>${L.g||""}</td><td>${L.mvp?"★":""}</td><td>${fmtPts(L.pts)}</td>${showVotes()?`<td><span class="vt ${voteClass(L.vo)}">${fmt(L.vo,1)}</span></td>`:""}</tr>`}).join("")}</tbody></table></div></div>`:""}</div>`;
   bindGo(app);
+  {const pe=$("#pesEd");if(pe)pe.onclick=()=>openPesEditor(id)}
   if(s){drawPtsChart($("#ptsChart"),s.log);$("#expP").onclick=()=>exportPlayer(id,s);const ec=$("#expCard");if(ec)ec.onclick=()=>exportCard(id,f,s)}
   if(S.canEdit){$("#edP").onclick=()=>openPlayerEditor(id);$("#mergeP").onclick=()=>openMerge(id);
     const pi=$("#photoIn");if(pi)pi.onchange=()=>pi.files[0]&&uploadPhoto(id,pi.files[0]);
@@ -1154,7 +1183,7 @@ function openMerge(id){const b=document.createElement("div");
 }
 
 /* ============ vista: fai le squadre ============ */
-function ovrFor(id,cur,all,avg){const b=all[id];if(b)return{v:b.ovr,src:b.gp>=3?"ok":"stima"};return{v:avg,src:"stima"}}
+function ovrFor(id,cur,all,avg){const b=all[id];if(b)return{v:b.ovr,src:b.gp>=3?"ok":"stima"};const r0=pesPriors()[id];return{v:r0?ovrOf(r0,weights(currentSeasonId())):avg,src:"stima"}}
 /* Probabilità che A vinca (pareggi esclusi): differenza reti ~ normale attorno all'attesa, sigma dai risultati reali */
 const normCdf=z=>{const t=1/(1+0.3275911*Math.abs(z)/Math.SQRT2);const y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z/2);return z>=0?(1+y)/2:(1-y)/2};
 function gdSigma(){return memo("sig",()=>{const ms=matchesFor("all");if(ms.length<5)return 4;const pre=preRatings();
@@ -1249,7 +1278,7 @@ function vTeams(app){
 /* ============ vista: stagioni e pesi ============ */
 const WFIELDS=[["presence","Presenza","Punti per aver giocato"],["win","Vittoria","Punti risultato"],["draw","Pareggio","Punti risultato"],["loss","Sconfitta","Punti risultato"],
   ["diffFactor","Fattore diff. reti","Punti per ogni gol di scarto"],["diffCap","Tetto diff. reti","Massimo ± dalla diff. reti (0 = nessun tetto)"],["diffThreshold","Soglia scarto","Se maggiore di 0: con almeno tanti gol di scarto si dà il bonus qui sotto (punti interi) e fattore e tetto non si usano"],["diffBonus","Bonus scarto","Punti in più a chi vince, e in meno a chi perde, oltre la soglia"],["mvp","Bonus MVP","Punti extra all'MVP"],
-  ["vBase","Voto base","Voto di partenza in pagella"],["vWin","Voto: vittoria","Aggiunta al voto se si vince"],["vLoss","Voto: sconfitta","Aggiunta se si perde (negativa)"],["vSurplus","Voto × sorpresa","Per ogni gol di differenza oltre (o sotto) il previsto"],["vSurplusCap","Voto: tetto sorpresa","Massimo ± rispetto al previsto"],["vGoal","Voto gol","Bonus del 1° gol; i successivi valgono via via meno (radice)"],["vGoalCap","Voto: tetto gol","Massimo bonus dai gol"],["vMvp","Voto: MVP","Bonus voto all'MVP"],["vDef","Voto difesa","Solo POR e DIF: per ogni gol subito in meno della media"],["vDefCap","Voto: tetto difesa","Massimo ± per POR e DIF"],["gkBonus","Vantaggio portiere","Gol a partita in più per chi ha un portiere di ruolo contro chi si alterna in porta (usato per fare le squadre e nelle simulazioni)"],["ovrLambda","OVR: prudenza","Più è alto, più partite servono per allontanarsi da 70"],["ovrHalfLife","OVR: memoria","Dopo quante partite una partita pesa la metà"],["ovrScale","OVR: scala","Punti OVR per ogni gol di impatto a partita"],["minPresencePct","Soglia presenze %","Per la classifica a punti/partita"]];
+  ["vBase","Voto base","Voto di partenza in pagella"],["vWin","Voto: vittoria","Aggiunta al voto se si vince"],["vLoss","Voto: sconfitta","Aggiunta se si perde (negativa)"],["vSurplus","Voto × sorpresa","Per ogni gol di differenza oltre (o sotto) il previsto"],["vSurplusCap","Voto: tetto sorpresa","Massimo ± rispetto al previsto"],["vGoal","Voto gol","Bonus del 1° gol; i successivi valgono via via meno (radice)"],["vGoalCap","Voto: tetto gol","Massimo bonus dai gol"],["vMvp","Voto: MVP","Bonus voto all'MVP"],["vDef","Voto difesa","Solo POR e DIF: per ogni gol subito in meno della media"],["vDefCap","Voto: tetto difesa","Massimo ± per POR e DIF"],["pesPrior","Peso scheda PES","Quanto contano le valutazioni manuali come punto di partenza della forza (0 = ignorale, 1 = normale)"],["gkBonus","Vantaggio portiere","Gol a partita in più per chi ha un portiere di ruolo contro chi si alterna in porta (usato per fare le squadre e nelle simulazioni)"],["ovrLambda","OVR: prudenza","Più è alto, più partite servono per allontanarsi da 70"],["ovrHalfLife","OVR: memoria","Dopo quante partite una partita pesa la metà"],["ovrScale","OVR: scala","Punti OVR per ogni gol di impatto a partita"],["minPresencePct","Soglia presenze %","Per la classifica a punti/partita"]];
 function vSeasons(app){
   const list=seasonList();const sid=editSeasonId();const curId=currentSeasonId();
   const W=weights(sid);const draft=S.wDraft&&S.wDraft.sid===sid?S.wDraft.w:{...W};
@@ -1266,7 +1295,7 @@ function vSeasons(app){
   ${sid?`${S.config.nextSeasonWeights?`<div class="note">Per la prossima stagione è già deciso: ${Object.entries(S.config.nextSeasonWeights).map(([k,v])=>esc((WFIELDS.find(f=>f[0]===k)||[k,k])[1])+" "+esc(v)).join(", ")}. Verrà applicato con “Avvia nuova stagione”.</div>`:""}
   <div class="card pad stack"><div class="row between"><div><h2>Pesi dei punti</h2><p class="sub">Valgono per ${esc(S.seasons[sid]?.name)}; si applicano a tutte le sue partite, anche passate. ${selSeason()==="all"?"Per un'altra stagione sceglila dal menu in alto.":""}</p></div>
     ${S.canEdit?`<div class="row"><button class="btn small" id="wReset">Valori originali</button><button class="btn primary" id="wSave" ${changed?"":"disabled"}>Salva pesi</button></div>`:""}</div>
-    <div class="wgrid">${WFIELDS.filter(([k])=>S.canEdit||!k.startsWith("v")).map(([k,l,h])=>`<label class="f" title="${esc(h)}">${l}<input type="number" step="${k==="diffFactor"?"0.05":k.startsWith("v")||k==="gkBonus"?"0.1":k==="diffCap"?"0.5":"1"}" id="w-${k}" data-w="${k}" value="${draft[k]}" ${S.canEdit?"":"disabled"}><span style="text-transform:none;font-weight:400;letter-spacing:0">${h}</span></label>`).join("")}</div>
+    <div class="wgrid">${WFIELDS.filter(([k])=>S.canEdit||!k.startsWith("v")).map(([k,l,h])=>`<label class="f" title="${esc(h)}">${l}<input type="number" step="${k==="diffFactor"?"0.05":k.startsWith("v")||k==="gkBonus"||k==="pesPrior"?"0.1":k==="diffCap"?"0.5":"1"}" id="w-${k}" data-w="${k}" value="${draft[k]}" ${S.canEdit?"":"disabled"}><span style="text-transform:none;font-weight:400;letter-spacing:0">${h}</span></label>`).join("")}</div>
     <div class="formula">Punti partita = ${draft.presence} + [V ${draft.win} · P ${draft.draw} · S ${draft.loss}] + ${+draft.diffThreshold>0?`[±${draft.diffBonus} con ${draft.diffThreshold}+ gol di scarto]`:`(gol fatti − subiti) × ${draft.diffFactor}${+draft.diffCap>0?` (max ±${draft.diffCap})`:""}`} + MVP ${draft.mvp}
 ${S.canEdit?`Voto partita = ${draft.vBase} + [V ${draft.vWin} · S ${draft.vLoss}] + (diff. reti − diff. prevista) × ${draft.vSurplus} (max ±${draft.vSurplusCap}) + ${draft.vGoal} × √gol (max ${draft.vGoalCap}) + MVP ${draft.vMvp}
                + solo POR/DIF: (media gol subiti − gol subiti) × ${draft.vDef} (max ±${draft.vDefCap})   → tra 4 e 10
