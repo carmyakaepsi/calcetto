@@ -401,7 +401,8 @@ function attrCard(id,f,ovr,dataOvr,nGames){const pl=S.players[id]||{};const pv=p
   const none=PES.every(([k])=>!(pv[k]&&!pv[k].est));const stl=styleName(role,pl.style);const sc=pesCalcio(id);const parts=ovrParts(id,dataOvr,nGames);
   return `<div class="card pad fcard"><div class="fc-ovr"><b>${fmt(ovr,0)}</b><span>${esc(roleShort(role))}</span><small>OVR</small></div>
   <div class="stack" style="gap:8px;min-width:0"><div class="row between"><span class="role">${stl?esc(stl)+" · ":""}Scheda PES</span>${S.canEdit?`<button class="btn small" id="pesEd">${none?"Compila scheda":"Modifica"}</button>`:""}</div>
-  <div class="pesgrid">${PES.map(([k,ab,name])=>{const x=pv[k];const val=x?x.v:0;return `<div class="pesrow" title="${esc(name)}${x&&x.est?" · stima dai dati, da confermare":""}${x&&x.drift?` · tuo giudizio ${x.base}, spostato di ${x.drift>0?"+":""}${x.drift} dai dati dopo ${x.n} partite`:""}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${val?Math.max(2,(val-40)/59*100):0}%;background:${x?(x.est?"var(--line)":pesColor(val)):"transparent"}"></i></span><b style="color:${x&&!x.est?(val>=75?pesColor(val):"var(--ink)"):"var(--muted)"}${x&&x.est?";font-style:italic;font-weight:600":""}">${val||"–"}${x&&x.drift?`<sup style="font:700 10px var(--f-body);color:${x.drift>0?"var(--win)":"var(--loss)"};margin-left:1px">${x.drift>0?"▲":"▼"}${Math.abs(x.drift)}</sup>`:""}</b></div>`}).join("")}</div>
+  ${showOvr()?`<div class="row" style="gap:6px;flex-wrap:wrap" aria-label="OVR per ruolo">${(()=>{const ro=roleOvrs(id,ovr);const nat=normRole(role);return ROLES.map(([r,,ab])=>`<span class="pill" style="${r===nat?"background:var(--ink);color:var(--bg);border-color:var(--ink)":""}" title="OVR se gioca da ${esc(roleIt(r).toLowerCase())}">${ab} <b>${fmt(ro[r],0)}</b></span>`).join("")})()}<span class="muted" style="font-size:11px">OVR per ruolo${pesCalcio(id)==null?" (stima: compila la scheda PES)":""}</span></div>`:""}
+  <div class="pesgrid">${PES.map(([k,ab,name])=>{const x=pv[k];const val=x?x.v:0;return `<div class="pesrow" title="${esc(name)}${x&&x.est?" · stima dai dati, da confermare":""}${x&&x.drift?` · tuo giudizio ${x.base}, spostato di ${x.drift>0?"+":""}${x.drift} dai dati dopo ${x.n} partite`:""}${(ROLE_PES_W[normRole(role)]||{})[k]?"":k==="gk"?" · conta solo da portiere":" · non usata per la forza nel suo ruolo"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${val?Math.max(2,(val-40)/59*100):0}%;background:${x?(x.est?"var(--line)":pesColor(val)):"transparent"}"></i></span><b style="color:${x&&!x.est?(val>=75?pesColor(val):"var(--ink)"):"var(--muted)"}${x&&x.est?";font-style:italic;font-weight:600":""}">${val||"–"}${x&&x.drift?`<sup style="font:700 10px var(--f-body);color:${x.drift>0?"var(--win)":"var(--loss)"};margin-left:1px">${x.drift>0?"▲":"▼"}${Math.abs(x.drift)}</sup>`:""}</b></div>`}).join("")}</div>
   <p class="muted" style="margin:0;font-size:12px">${anyEst?"In grigio corsivo: stima dai dati, finché non compili la voce. ":""}${parts?`Valore calcetto ${Math.round(parts.vc)}. OVR = ${Math.round(parts.wPes*100)}% PES${parts.data!=null?` + ${100-Math.round(parts.wPes*100)}% risultati (${Math.round(parts.data)}) su ${nGames} partite`:""}. `:"Senza scheda PES compilata (almeno 5 voci) l’OVR viene solo dai risultati. "}Colpo di testa e calci piazzati sono solo descrittivi.</p></div></div>`}
 const ovrOf=(r,W)=>Math.max(40,Math.min(99,70+(+W.ovrScale||10)*(r||0)));
 function expectedGD(m,rat){const a=(m.a||[]).filter(e=>e&&e.p),b=(m.b||[]).filter(e=>e&&e.p);if(!a.length||!b.length)return 0;
@@ -418,9 +419,9 @@ function ovrMapBefore(m){return memo("before|"+(m?m.seasonId+":"+m.day:"all"),()
   const rat=fitRatings(ms,W);const cnt={};for(const x of ms)for(const e of [...(x.a||[]),...(x.b||[])])if(e&&e.p)cnt[e.p]=(cnt[e.p]||0)+1;const map={};for(const k in rat)map[k]=blendOvr(k,ovrOf(rat[k],W),cnt[k]||0);for(const k in S.players)if(!(k in map)&&pesCalcio(k)!=null)map[k]=pesCalcio(k);return {map,avg:ovrOf(0,W),rat}})}
 /* ===== SCHEDA PES (valutazioni manuali 1-99). Le voci che contano nel calcetto formano un valore complessivo,
    usato solo come PUNTO DI PARTENZA della forza: con poche partite pesa molto, con tante prevalgono i risultati. ===== */
-const PES=[["att","ATT","Attacco"],["def","DIF","Difesa"],["str","FIS","Fisico"],["sta","RES","Resistenza"],["spd","VEL","Velocità"],["dri","DRI","Dribbling"],
+const PES=[["att","ATT","Attacco"],["def","DIF","Difesa"],["gk","PAR","Parate"],["str","FIS","Fisico"],["sta","RES","Resistenza"],["spd","VEL","Velocità"],["dri","DRI","Dribbling"],
   ["pas","PAS","Passaggi"],["sho","TIR","Tiro"],["hea","TES","Colpo di testa"],["set","CPZ","Calci piazzati"],["tec","TEC","Tecnica"],["det","DET","Determinazione"],["tea","GSQ","Gioco di squadra"]];
-const PES_W={att:.1,def:.12,str:.05,sta:.12,spd:.15,dri:.08,pas:.12,sho:.06,tec:.03,tea:.12,det:.05,hea:0,set:0};
+const PES_W={gk:0,att:.1,def:.12,str:.05,sta:.12,spd:.15,dri:.08,pas:.12,sho:.06,tec:.03,tea:.12,det:.05,hea:0,set:0};
 const pesColor=v=>v>=95?"#e0262c":v>=90?"#f07f22":v>=80?"#d9b417":v>=75?"#3ea64a":"var(--muted)";
 function pesScore(pl){const v=pl&&pl.pes;if(!v)return null;let sw=0,sx=0,n=0;for(const [k,w] of Object.entries(PES_W)){const x=+v[k];if(w>0&&x>0){sw+=w;sx+=w*x;n++}}return n>=5?sx/sw:null}
 function pesPriors(){return memo("pesPri",()=>{const W=weights(currentSeasonId());const f=+W.pesPrior;const out={};if(!(f>0))return out;
@@ -428,7 +429,7 @@ function pesPriors(){return memo("pesPri",()=>{const W=weights(currentSeasonId()
   const m=sc.length>=4?sc.reduce((a,x)=>a+x[1],0)/sc.length:70;for(const [k,c] of sc)out[k]=Math.max(-0.8,Math.min(0.8,(c-m)/10*0.3))*f;return out})}
 function pesCard(id){const p=S.players[id]||{};const v=p.pes||{};const has=PES.some(([k])=>+v[k]>0);const sc=pesScore(p);const r0=pesPriors()[id];
   return `<div class="card pad stack" style="gap:10px"><div class="row between"><h3>Scheda PES</h3>${S.canEdit?`<button class="btn small" id="pesEd">${has?"Modifica":"Compila scheda"}</button>`:""}</div>
-  ${has?`<div class="pesgrid">${PES.map(([k,ab,name])=>{const x=+v[k]||0;return `<div class="pesrow" title="${esc(name)}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${x?Math.max(2,(x-40)/59*100):0}%;background:${x?pesColor(x):"transparent"}"></i></span><b style="color:${x?pesColor(x):"var(--muted)"}">${x||"–"}</b></div>`}).join("")}</div>
+  ${has?`<div class="pesgrid">${PES.map(([k,ab,name])=>{const x=+v[k]||0;return `<div class="pesrow" title="${esc(name)}${(ROLE_PES_W[normRole(role)]||{})[k]?"":k==="gk"?" · conta solo da portiere":" · non usata per la forza nel suo ruolo"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${x?Math.max(2,(x-40)/59*100):0}%;background:${x?pesColor(x):"transparent"}"></i></span><b style="color:${x?pesColor(x):"var(--muted)"}">${x||"–"}</b></div>`}).join("")}</div>
   <p class="muted" style="margin:0;font-size:12px">${sc!=null?`Valore calcetto ${Math.round(sc)} · come punto di partenza sposta la forza di ${r0>=0?"+":"−"}${fmt(Math.abs((r0||0)*(+weights(currentSeasonId()).ovrScale||10)),1)} OVR (conta meno man mano che gioca).`:"Servono almeno 5 voci tra quelle usate per la forza."} Colpo di testa e calci piazzati sono solo descrittivi: nel calcetto contano poco.</p>`
   :`<p class="muted" style="margin:0">Nessuna valutazione. Compilala per dare una forza di partenza ai giocatori con poche partite.</p>`}</div>`}
 function openPesEditor(id){const p=S.players[id]||{};const v=p.pes||{};const b=document.createElement("div");
@@ -443,7 +444,29 @@ function openPesEditor(id){const p=S.players[id]||{};const v=p.pes||{};const b=d
 /* ===== OVR = valore calcetto della PES + risultati.
    Senza partite l'OVR coincide con il valore calcetto; ogni partita sposta il peso verso i risultati:
    OVR = (K·PES + n·risultati)/(K + n), con K = "partite di parità" (15). Senza scheda PES: solo risultati. ===== */
-function pesCalcio(id){const pv=pesValues(id);let sw=0,sx=0,n=0;for(const [k,w] of Object.entries(PES_W)){const x=pv[k];if(w>0&&x&&!x.est){sw+=w;sx+=w*x.v;n++}}return n>=5?sx/sw:null}
+/* ===== OVR per ruolo. Ogni ruolo pesa le voci PES in modo diverso (stile FIFA).
+   Valore calcetto = valore nel ruolo naturale. Nel ruolo X: OVR + (PES nel ruolo X − PES nel ruolo naturale).
+   Parate non compilate: 45 per chi non è portiere. Senza scheda PES: penalità fisse per ruolo. ===== */
+const ROLE_PES_W={
+  Goalkeeper:{gk:.5,def:.1,spd:.08,str:.07,det:.1,pas:.07,tea:.08},
+  Defender:{def:.32,str:.12,spd:.12,sta:.1,pas:.1,tea:.12,det:.07,tec:.05},
+  Midfielder:{pas:.18,sta:.15,tea:.12,tec:.08,dri:.1,spd:.1,def:.1,att:.1,det:.05,sho:.02},
+  Striker:{att:.22,sho:.22,spd:.15,dri:.13,tec:.1,str:.06,det:.05,pas:.07}};
+const ROLE_GAP={Goalkeeper:{Goalkeeper:0,Defender:-12,Midfielder:-14,Striker:-16},Defender:{Goalkeeper:-20,Defender:0,Midfielder:-3,Striker:-7},
+  Midfielder:{Goalkeeper:-20,Defender:-3,Midfielder:0,Striker:-3},Striker:{Goalkeeper:-22,Defender:-7,Midfielder:-3,Striker:0}};
+const SLOT_ROLE={GK:{Goalkeeper:1},C:{Defender:1},D:{Defender:.7,Midfielder:.3},Ld:{Midfielder:.6,Defender:.4},Lo:{Midfielder:.6,Striker:.4},P:{Striker:1},A:{Striker:.7,Midfielder:.3},U:{Midfielder:1}};
+function pesRole(id,role){const pv=pesValues(id);const nat=normRole(S.players[id]?.role);let sw=0,sx=0,n=0;
+  for(const [k,w] of Object.entries(ROLE_PES_W[role]||{})){const x=pv[k];if(x&&!x.est){sw+=w;sx+=w*x.v;n++}else if(k==="gk"&&nat!=="Goalkeeper"){sw+=w;sx+=w*45}}
+  return {v:sw?sx/sw:null,n}}
+function pesCalcio(id){const nat=normRole(S.players[id]?.role);const manual=Object.values(pesValues(id)).filter(x=>x&&!x.est).length;if(manual<5)return null;return pesRole(id,nat).v}
+function roleDelta(id,role){const nat=normRole(S.players[id]?.role);if(role===nat)return 0;
+  if(pesCalcio(id)!=null){const a=pesRole(id,role).v,b=pesRole(id,nat).v;if(a!=null&&b!=null)return a-b}
+  return (ROLE_GAP[nat]||ROLE_GAP.Midfielder)[role]||0}
+function slotDelta(id,slot){const m=SLOT_ROLE[slot];if(!m)return 0;let d=0;for(const [r,w] of Object.entries(m))d+=w*roleDelta(id,r);return d}
+function roleOvrs(id,ovr){return Object.fromEntries(ROLES.map(([r])=>[r,Math.max(40,Math.min(99,ovr+roleDelta(id,r)))]))}
+/* OVR effettivo della squadra con il modulo: ognuno vale quanto nel posto in cui gioca */
+function effPlan(ids,ovr,forced){const plan=teamPlan(ids,forced);const eff={};for(const r of plan.rows)eff[r.p]=Math.max(40,Math.min(99,ovr[r.p]+slotDelta(r.p,r.slot)));
+  return {plan,eff,av:ids.length?ids.reduce((t,i)=>t+eff[i],0)/ids.length:0}}
 function careerGames(){return memo("cgp",()=>{const c={};for(const m of matchesFor("all"))for(const e of [...(m.a||[]),...(m.b||[])])if(e&&e.p)c[e.p]=(c[e.p]||0)+1;return c})}
 function blendOvr(id,dataOvr,n){const vc=pesCalcio(id);if(vc==null)return dataOvr;if(dataOvr==null||!(n>0))return vc;const K=Math.max(0,+weights(currentSeasonId()).ovrPesGames||15);const w=n/(n+K);return w*dataOvr+(1-w)*vc}
 function ovrParts(id,dataOvr,n){const vc=pesCalcio(id);if(vc==null)return null;const K=Math.max(0,+weights(currentSeasonId()).ovrPesGames||15);const w=n>0&&dataOvr!=null?n/(n+K):0;return {vc,data:dataOvr,wPes:1-w}}
@@ -1260,11 +1283,12 @@ function balance(ids,fixed,ovr,roles,unc){unc=unc||new Set();
   if(fa.length>sizeA||fb.length>n-sizeA)return[];
   const free=ids.filter(i=>!fixed[i]);const need=sizeA-fa.length;
   const roleKeys=ROLES.map(r=>r[0]);const tot={};ids.forEach(i=>tot[roles[i]]=(tot[roles[i]]||0)+1);
+  const effMemo={};const effAv=T=>{const k=T.slice().sort().join(",");return effMemo[k]??(effMemo[k]=effPlan(T,ovr).av)};
   const combos=[];const pick=(start,acc)=>{if(acc.length===need){combos.push(acc.slice());return}for(let i=start;i<=free.length-(need-acc.length);i++){acc.push(free[i]);pick(i+1,acc);acc.pop()}};
   if(free.length<=22)pick(0,[]);
   for(const c of combos){const A=fa.concat(c),setA=new Set(A),B=ids.filter(i=>!setA.has(i));
     if(n%2===0||true){}
-    const avA=A.reduce((s,i)=>s+ovr[i],0)/A.length,avB=B.reduce((s,i)=>s+ovr[i],0)/B.length;const adj=gkGD(A,B)/goalsPerOvr();const gap=Math.abs(avA-avB+adj);
+    const avA=effAv(A),avB=effAv(B);const adj=gkGD(A,B)/goalsPerOvr();const gap=Math.abs(avA-avB+adj);
     let rp=0;for(const rk of roleKeys){const ca=A.filter(i=>roles[i]===rk).length,cb=B.filter(i=>roles[i]===rk).length;rp+=Math.max(0,Math.abs(ca-cb)-1)}
     const gkA=A.filter(i=>roles[i]==="Goalkeeper").length,gkB=B.length&&B.filter(i=>roles[i]==="Goalkeeper").length;
     const gkPen=gks.length>=2&&(gkA===0||gkB===0)?50:0;
@@ -1283,11 +1307,11 @@ function vTeams(app){
   const ps=Object.entries(S.players).filter(([id,p])=>p.active!==false||pres.has(id)).sort((a,b)=>a[1].name.localeCompare(b[1].name,"it"));
   const useForm=tb.useForm!==false;const ovr={},roles={},src={};for(const id of tb.present){const o=ovrFor(id,cur,all,avg);ovr[id]=o.v+(useForm?formAdj(id):0);src[id]=o.src;roles[id]=normRole(S.players[id].role)}
   const unc=new Set(tb.present.filter(i=>src[i]==="stima"));const sols=balance(tb.present,tb.fixed,ovr,roles,unc);const sol=sols.length?sols[Math.min(tb.alt||0,sols.length-1)]:null;
-  const t=teamNames(sid);
-  const teamCol=(arr,k,name,cls,av)=>{const MK="mod"+k.toUpperCase();const plan=teamPlan(arr,tb[MK]);const lab={};plan.rows.forEach(r=>lab[r.p]=r.lab);return `<div class="team-col ${k}"><div class="row between"><h3 style="color:var(--${cls})">${esc(name)}</h3>${showOvr()?`<span class="pill">OVR medio ${fmt(av,0)}</span>`:""}</div>
+  const t=teamNames(sid);const effs={};if(sol){effs.a=effPlan(sol.A,ovr,tb.modA);effs.b=effPlan(sol.B,ovr,tb.modB);sol.avA=effs.a.av;sol.avB=effs.b.av}
+  const teamCol=(arr,k,name,cls,av)=>{const MK="mod"+k.toUpperCase();const plan=teamPlan(arr,tb[MK]);const EF=(effs[k]||effPlan(arr,ovr,tb[MK])).eff;const lab={};plan.rows.forEach(r=>lab[r.p]=r.lab);return `<div class="team-col ${k}"><div class="row between"><h3 style="color:var(--${cls})">${esc(name)}</h3>${showOvr()?`<span class="pill">OVR medio ${fmt(av,0)}</span>`:""}</div>
     <div class="row between" style="margin:6px 0 2px"><label class="row" style="gap:6px;font-size:13px" title="${esc(MODULES[plan.mod].desc)}"><span class="role">Modulo</span><select data-mod="${k}" aria-label="Modulo ${esc(name)}"><option value="">Consigliato (${plan.best})</option>${Object.keys(MODULES).map(m=>`<option value="${m}" ${tb[MK]===m?"selected":""}>${m}</option>`).join("")}</select></label><span class="pill" title="Quanto i ruoli di questa squadra si adattano al modulo">${plan.mod} · adattamento ${plan.pct}%</span></div>
     <p class="muted" style="margin:0 0 4px;font-size:12px">${esc(MODULES[plan.mod].desc)}${plan.note?" "+esc(plan.note):""}</p>
-    ${plan.rows.map(r=>r.p).map(id=>`<div class="tb-row">${avatarHTML(id)}<span class="grow">${esc(pName(id))} <span class="role">${roleShort(roles[id])}</span></span><span class="pill" style="font-size:11px;white-space:nowrap">${esc(lab[id]||"")}</span>${showOvr()?`${useForm?formChip(id,true):""}<span class="muted" style="font-size:12px" title="OVR${useForm?" con forma":""}">${fmt(ovr[id],0)}${src[id]==="stima"?"*":""}</span>`:""}
+    ${plan.rows.map(r=>r.p).map(id=>`<div class="tb-row">${avatarHTML(id)}<span class="grow">${esc(pName(id))} <span class="role">${roleShort(roles[id])}</span></span><span class="pill" style="font-size:11px;white-space:nowrap">${esc(lab[id]||"")}</span>${showOvr()?`${useForm?formChip(id,true):""}${(()=>{const d=Math.round(EF[id])-Math.round(ovr[id]);return `<span style="font-size:12px;${d<=-3?"color:var(--loss);font-weight:700":"color:var(--muted)"}" title="OVR nel posto in cui gioca${d?` (nel suo ruolo ${fmt(ovr[id],0)})`:""}${useForm?", forma inclusa":""}">${fmt(EF[id],0)}${src[id]==="stima"?"*":""}${d?`<small style="font-weight:600"> ${d>0?"+":""}${d}</small>`:""}</span>`})()}`:""}
       <span class="fix" role="group" aria-label="Blocca in squadra"><button data-fx="${esc(id)}" data-v="A" aria-pressed="${tb.fixed[id]==="A"}" title="Blocca in ${esc(t.a)}">A</button><button data-fx="${esc(id)}" data-v="B" aria-pressed="${tb.fixed[id]==="B"}" title="Blocca in ${esc(t.b)}">B</button></span></div>`).join("")}</div>`};
   const roleCount=sol?ROLES.map(r=>[r[1],sol.A.filter(i=>roles[i]===r[0]).length,sol.B.filter(i=>roles[i]===r[0]).length]).filter(x=>x[1]||x[2]):[];
   app.innerHTML=`<div class="stack"><div><h1>Fai le squadre</h1><p class="sub">Seleziona chi gioca: il programma prova tutte le combinazioni e sceglie quella con la differenza reti attesa più vicina a zero, stimata dai risultati di tutte le partite giocate, tenendo conto di compagni e avversari. Poi divide i portieri, distribuisce i ruoli ed equilibra i giocatori con poche partite, su cui i dati sono ancora pochi.</p><label class="row" style="gap:6px;margin-top:8px;font-size:13px"><input type="checkbox" id="tbForm" ${useForm?"checked":""}> Tieni conto della forma recente (effetto piccolo: sposta la forza stimata di ogni giocatore al massimo di circa 0,3 gol a partita)</label></div>
