@@ -396,8 +396,8 @@ function ovrMapBefore(m){return memo("before|"+(m?m.seasonId+":"+m.day:"all"),()
 /* ===== SCHEDA PES (valutazioni manuali 1-99). Le voci che contano nel calcetto formano un valore complessivo,
    usato solo come PUNTO DI PARTENZA della forza: con poche partite pesa molto, con tante prevalgono i risultati. ===== */
 const PES=[["att","ATT","Attacco"],["def","DIF","Difesa"],["str","FIS","Fisico"],["sta","RES","Resistenza"],["spd","VEL","Velocità"],["dri","DRI","Dribbling"],
-  ["pas","PAS","Passaggi"],["sho","TIR","Tiro"],["hea","TES","Colpo di testa"],["set","CPZ","Calci piazzati"],["tec","TEC","Tecnica"]];
-const PES_W={att:.12,def:.14,str:.06,sta:.14,spd:.18,dri:.1,pas:.14,sho:.08,tec:.04,hea:0,set:0};
+  ["pas","PAS","Passaggi"],["sho","TIR","Tiro"],["hea","TES","Colpo di testa"],["set","CPZ","Calci piazzati"],["tec","TEC","Tecnica"],["det","DET","Determinazione"],["tea","GSQ","Gioco di squadra"]];
+const PES_W={att:.1,def:.12,str:.05,sta:.12,spd:.15,dri:.08,pas:.12,sho:.06,tec:.03,tea:.12,det:.05,hea:0,set:0};
 const pesColor=v=>v>=95?"#e0262c":v>=90?"#f07f22":v>=80?"#d9b417":v>=75?"#3ea64a":"var(--muted)";
 function pesScore(pl){const v=pl&&pl.pes;if(!v)return null;let sw=0,sx=0,n=0;for(const [k,w] of Object.entries(PES_W)){const x=+v[k];if(w>0&&x>0){sw+=w;sx+=w*x;n++}}return n>=5?sx/sw:null}
 function pesPriors(){return memo("pesPri",()=>{const W=weights(currentSeasonId());const f=+W.pesPrior;const out={};if(!(f>0))return out;
@@ -405,16 +405,17 @@ function pesPriors(){return memo("pesPri",()=>{const W=weights(currentSeasonId()
   const m=sc.length>=4?sc.reduce((a,x)=>a+x[1],0)/sc.length:70;for(const [k,c] of sc)out[k]=Math.max(-0.8,Math.min(0.8,(c-m)/10*0.3))*f;return out})}
 function pesCard(id){const p=S.players[id]||{};const v=p.pes||{};const has=PES.some(([k])=>+v[k]>0);const sc=pesScore(p);const r0=pesPriors()[id];
   return `<div class="card pad stack" style="gap:10px"><div class="row between"><h3>Scheda PES</h3>${S.canEdit?`<button class="btn small" id="pesEd">${has?"Modifica":"Compila scheda"}</button>`:""}</div>
-  ${has?`<div class="pesgrid">${PES.map(([k,ab,name])=>{const x=+v[k]||0;return `<div class="pesrow" title="${esc(name)}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${x}%;background:${x?pesColor(x):"transparent"}"></i></span><b style="color:${x?pesColor(x):"var(--muted)"}">${x||"–"}</b></div>`}).join("")}</div>
+  ${has?`<div class="pesgrid">${PES.map(([k,ab,name])=>{const x=+v[k]||0;return `<div class="pesrow" title="${esc(name)}${PES_W[k]?"":" · non usata per la forza"}"><span class="pesab">${ab}</span><span class="pesn">${esc(name)}</span><span class="pesbar"><i style="width:${x?Math.max(2,(x-40)/59*100):0}%;background:${x?pesColor(x):"transparent"}"></i></span><b style="color:${x?pesColor(x):"var(--muted)"}">${x||"–"}</b></div>`}).join("")}</div>
   <p class="muted" style="margin:0;font-size:12px">${sc!=null?`Valore calcetto ${Math.round(sc)} · come punto di partenza sposta la forza di ${r0>=0?"+":"−"}${fmt(Math.abs((r0||0)*(+weights(currentSeasonId()).ovrScale||10)),1)} OVR (conta meno man mano che gioca).`:"Servono almeno 5 voci tra quelle usate per la forza."} Colpo di testa e calci piazzati sono solo descrittivi: nel calcetto contano poco.</p>`
   :`<p class="muted" style="margin:0">Nessuna valutazione. Compilala per dare una forza di partenza ai giocatori con poche partite.</p>`}</div>`}
 function openPesEditor(id){const p=S.players[id]||{};const v=p.pes||{};const b=document.createElement("div");
-  b.innerHTML=`<div class="stack"><p class="muted" style="margin:0;font-size:13px">Da 1 a 99, come nei videogiochi: 75 buono, 80 ottimo, 90 fenomeno. Lascia vuoto ciò che non sai giudicare. Visibile solo a chi gestisce.</p>
-  <div class="pesgrid">${PES.map(([k,ab,name])=>`<label class="f">${ab} · ${esc(name)}<input type="number" min="1" max="99" id="pes-${k}" value="${v[k]??""}" placeholder="–"></label>`).join("")}</div>
+  b.innerHTML=`<div class="stack"><p class="muted" style="margin:0;font-size:13px">Da 40 a 99, come nei videogiochi: 60 sufficiente, 75 buono, 80 ottimo, 90 fenomeno. Lascia vuoto ciò che non sai giudicare. Visibile solo a chi gestisce.</p>
+  <div class="pesgrid">${PES.map(([k,ab,name])=>`<label class="f">${ab} · ${esc(name)}<input type="number" min="40" max="99" id="pes-${k}" value="${v[k]??""}" placeholder="–"></label>`).join("")}</div>
   <button type="button" class="btn small" id="pesSug">Riempi i vuoti con i dati</button></div>`;
   b.querySelector("#pesSug").onclick=()=>{const a=playerAttrs("all")[id];if(!a){toast("Nessun dato per questo giocatore.");return}const map={att:a.att,def:a.def,sho:a.sho,sta:a.phy,tec:a.tec};
     for(const [k,x] of Object.entries(map)){const el=b.querySelector("#pes-"+k);if(el&&!el.value)el.value=x}toast("Suggerimenti inseriti: controllali")};
-  openModal(`Scheda PES · ${pName(id)}`,b,[["Annulla",closeModal],["Salva",async()=>{const o={};for(const [k] of PES){const x=Math.round(+b.querySelector("#pes-"+k).value);if(x>=1&&x<=99)o[k]=x}
+  openModal(`Scheda PES · ${pName(id)}`,b,[["Annulla",closeModal],["Salva",async()=>{const o={};let bad=null;for(const [k,,name] of PES){const raw=b.querySelector("#pes-"+k).value.trim();if(!raw)continue;const x=Math.round(+raw);if(!(x>=40&&x<=99)){bad=name;break}o[k]=x}
+    if(bad){toast(`${bad}: usa un valore da 40 a 99.`);return}
     if(await dbUpdate("players/"+id,{pes:Object.keys(o).length?o:null})){closeModal();toast("Scheda salvata")}},"primary"]],true)}
 function teamOvr(ids,om){if(!ids.length)return null;return ids.reduce((s,i)=>s+(om.map[i]??(pesPriors()[i]?ovrOf(pesPriors()[i],weights(currentSeasonId())):om.avg)),0)/ids.length}
 /* Voti di tutti i giocatori di una partita. Regola di coerenza: l'MVP (scelto dal gruppo) ha sempre il voto più alto
